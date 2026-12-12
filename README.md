@@ -55,11 +55,13 @@ This project transforms a passive citizen into an active participant in governan
 ### 👤 User Accounts
 *   **Pune City User**: `dabangraja178@gmail.com` | Pass: `123`
 *   **Satara City User**: `siddheshpawar129@gmail.com` | Pass: `123`
+*   **User**: `heysid560@gmail.com` | Pass: `123`
 
 ### 👮 Admin Accounts
 *   **Super Admin (Main)**: `siddhesh.s.contact@gmail.com` | Pass: `123`
 *   **Pune Taluka Admin**: `heysid560@gmail.com` | Pass: `123`
 *   **Satara Taluka Admin**: `siddheshpawar785@gmail.com` | Pass: `123`
+*   **Sangli Urban Taluka Admin**: `siddheshcodes9@gmail.com` | Pass: `123`
 
 ---
 
