@@ -137,8 +137,70 @@ const sendContactEmail = async ({ name, email, subject, message }) => {
   }
 };
 
+const sendComplaintResolvedEmail = async ({ toEmail, userName, complaint, resolvedAt, resolvedImageUrl }) => {
+  const apiKey = String(process.env.BREVO_API_KEY || "").trim();
+  const formattedDate = new Date(resolvedAt || Date.now()).toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata"
+  });
+
+  if (!apiKey) {
+    console.log(`[DEV MODE] Would send complaint resolved email to ${toEmail} for complaint ${complaint?._id} on ${formattedDate}`);
+    return;
+  }
+
+  const areaParts = [complaint?.taluka, complaint?.district, complaint?.state].filter(Boolean).join(", ");
+  const hasHttpProof = typeof resolvedImageUrl === "string" && resolvedImageUrl.startsWith("http");
+
+  const htmlContent = `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 8px;">
+      <h2 style="color: #2d6a4f; margin-top: 0;">Your Road Complaint Has Been Resolved</h2>
+      <p>Hello <strong>${userName || "Citizen"}</strong>,</p>
+      <p>Good news! Your reported road issue has been marked as <strong>Resolved</strong> on <strong>${formattedDate}</strong>.</p>
+      <div style="background: #f8fafc; border-left: 4px solid #2d6a4f; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
+        <p style="margin: 4px 0;"><strong>Complaint ID:</strong> ${complaint?._id || ""}</p>
+        <p style="margin: 4px 0;"><strong>Location:</strong> ${complaint?.location || "N/A"}</p>
+        ${areaParts ? `<p style="margin: 4px 0;"><strong>Area:</strong> ${areaParts}</p>` : ""}
+        <p style="margin: 4px 0;"><strong>Severity:</strong> ${complaint?.severity || "Medium"}</p>
+        <p style="margin: 4px 0;"><strong>Description:</strong> ${complaint?.description || "N/A"}</p>
+        <p style="margin: 4px 0;"><strong>Resolved On:</strong> ${formattedDate}</p>
+      </div>
+      ${hasHttpProof ? `
+        <div style="margin: 16px 0;">
+          <p style="margin-bottom: 8px;"><strong>Resolution Proof Photo:</strong></p>
+          <img src="${resolvedImageUrl}" alt="Resolved road proof" style="max-width: 100%; border-radius: 6px; border: 1px solid #d1d5db;" />
+        </div>
+      ` : ""}
+      <p style="color: #6b7280; font-size: 13px;">You can also view the updated status and proof photo in your dashboard.</p>
+    </div>
+  `;
+
+  const textContent = [
+    `Hello ${userName || "Citizen"},`,
+    `Your road complaint (ID: ${complaint?._id || ""}) has been marked as Resolved on ${formattedDate}.`,
+    `Location: ${complaint?.location || "N/A"}`,
+    areaParts ? `Area: ${areaParts}` : null,
+    `Severity: ${complaint?.severity || "Medium"}`,
+    `Description: ${complaint?.description || "N/A"}`,
+    hasHttpProof ? `Resolution Proof Photo: ${resolvedImageUrl}` : null
+  ].filter(Boolean).join("\n");
+
+  try {
+    await sendViaBrevo({
+      to: toEmail,
+      subject: `Complaint Resolved: ${complaint?.location || complaint?._id || "Road Issue"}`,
+      htmlContent,
+      textContent
+    });
+  } catch (error) {
+    console.warn("[EMAIL] Failed to send complaint resolved email:", error.message);
+  }
+};
+
 module.exports = {
   sendOtpEmail,
   sendAdminStatusEmail,
-  sendContactEmail
+  sendContactEmail,
+  sendComplaintResolvedEmail
 };

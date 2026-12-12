@@ -26,7 +26,10 @@ const complaintSchema = new mongoose.Schema({
   latitude: Number,
   longitude: Number,
   status: { type: String, default: "Pending" },
-  flags: String
+  flags: String,
+  resolvedImage: String,
+  resolvedAt: Date,
+  resolvedBy: String
 }, { timestamps: true });
 
 module.exports = mongoose.model("Complaint", complaintSchema);

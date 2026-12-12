@@ -51,12 +51,25 @@ const ComplaintDetail = () => {
         <p><strong>Description:</strong> {complaint.description}</p>
         <p><strong>Severity:</strong> {complaint.severity}</p>
         <p><strong>Flags:</strong> {complaint.flags || 'None'}</p>
+        {complaint.resolvedAt && (
+          <p><strong>Resolved On:</strong> {formatDate(complaint.resolvedAt)}</p>
+        )}
       </div>
       {complaint.image && (
         <div className="detail-image">
+          <h3>Reported Issue Photo</h3>
           <img 
             src={complaint.image.startsWith('http') ? complaint.image : `${API_ASSET_BASE_URL}/uploads/${complaint.image}`}
             alt="complaint"
+          />
+        </div>
+      )}
+      {complaint.resolvedImage && (
+        <div className="detail-image" style={{ marginTop: '1.5rem' }}>
+          <h3>Resolution Proof Photo</h3>
+          <img 
+            src={complaint.resolvedImage.startsWith('http') ? complaint.resolvedImage : `${API_ASSET_BASE_URL}/uploads/${complaint.resolvedImage}`}
+            alt="resolved proof"
           />
         </div>
       )}

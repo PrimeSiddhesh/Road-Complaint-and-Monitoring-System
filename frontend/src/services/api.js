@@ -240,7 +240,20 @@ export const adminService = {
     return handleResponse(response);
   },
 
-  updateComplaintStatus: async (complaintId, status) => {
+  updateComplaintStatus: async (complaintId, status, resolvedImageFile = null) => {
+    if (resolvedImageFile) {
+      const token = getAuthToken();
+      const formData = new FormData();
+      formData.append('status', status);
+      formData.append('resolvedImage', resolvedImageFile);
+      const response = await fetch(`${API_BASE_URL}/admin/complaints/${complaintId}/status`, {
+        method: 'PUT',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData
+      });
+      return handleResponse(response);
+    }
+
     const response = await fetch(`${API_BASE_URL}/admin/complaints/${complaintId}/status`, {
       method: 'PUT',
       headers: getHeaders(),

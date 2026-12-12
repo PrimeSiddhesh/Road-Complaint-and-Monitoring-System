@@ -16,6 +16,10 @@ const AdminDashboard = () => {
   const [adminProfile, setAdminProfile] = useState(null);
   const [pendingAdmins, setPendingAdmins] = useState([]);
   const [stats, setStats] = useState(null);
+  const [resolveTarget, setResolveTarget] = useState(null);
+  const [resolveFile, setResolveFile] = useState(null);
+  const [resolvePreview, setResolvePreview] = useState('');
+  const [resolving, setResolving] = useState(false);
 
   const handleChange = e => {
     const { name, value } = e.target;
@@ -109,12 +113,39 @@ const AdminDashboard = () => {
     URL.revokeObjectURL(url);
   };
 
-  const changeStatus = async (id, status) => {
+  const openResolveModal = (complaint) => {
+    setResolveTarget(complaint);
+    setResolveFile(null);
+    setResolvePreview('');
+  };
+
+  const closeResolveModal = () => {
+    setResolveTarget(null);
+    setResolveFile(null);
+    setResolvePreview('');
+  };
+
+  const handleResolveFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setResolveFile(file);
+    setResolvePreview(URL.createObjectURL(file));
+  };
+
+  const submitResolve = async (e) => {
+    e.preventDefault();
+    if (!resolveTarget) return;
+    setResolving(true);
     try {
-      await adminService.updateComplaintStatus(id, status);
+      await adminService.updateComplaintStatus(resolveTarget._id, 'Resolved', resolveFile);
+      closeResolveModal();
       fetchComplaints();
+      fetchStats();
     } catch (err) {
       console.error('status update', err);
+      alert(err.message || 'Failed to resolve complaint');
+    } finally {
+      setResolving(false);
     }
   };
 
@@ -323,7 +354,12 @@ const AdminDashboard = () => {
                   <td>{item.flags}</td>
                   <td className="actions-cell">
                     <button onClick={() => viewImage(item.image)} className="btn btn-small">View Image</button>
-                    <button onClick={() => changeStatus(item._id, 'Resolved')} className="btn btn-small">Resolve</button>
+                    {item.resolvedImage && (
+                      <button onClick={() => viewImage(item.resolvedImage)} className="btn btn-small">View Proof</button>
+                    )}
+                    {item.status !== 'Resolved' && (
+                      <button onClick={() => openResolveModal(item)} className="btn btn-small">Resolve</button>
+                    )}
                     <button onClick={() => deleteComplaint(item._id)} className="btn btn-small btn-danger">Delete</button>
                     <button
                       onClick={() => openMap(item)}
@@ -359,6 +395,48 @@ const AdminDashboard = () => {
               lng={selectedComplaintPath[0]?.lng}
               height={320}
             />
+          </div>
+        </div>
+      )}
+
+      {resolveTarget && (
+        <div className="img-modal-overlay" onClick={closeResolveModal}>
+          <div className="location-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+            <button className="img-modal-close" onClick={closeResolveModal}>×</button>
+            <h3 style={{ marginBottom: '0.5rem' }}>Resolve Complaint</h3>
+            <p style={{ marginBottom: '1rem', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+              <strong>Location:</strong> {resolveTarget.location || 'N/A'}<br />
+              <strong>Citizen:</strong> {resolveTarget.user?.name || 'N/A'} ({resolveTarget.user?.email || 'No email'})
+            </p>
+            <form onSubmit={submitResolve}>
+              <div className="form-group" style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', marginBottom: '0.4rem', fontWeight: 600 }}>
+                  Upload Resolved Road Proof Image (Optional)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleResolveFileChange}
+                />
+              </div>
+              {resolvePreview && (
+                <div style={{ marginBottom: '1rem', textAlign: 'center' }}>
+                  <img
+                    src={resolvePreview}
+                    alt="Resolved proof preview"
+                    style={{ maxWidth: '100%', maxHeight: '220px', borderRadius: '8px', border: '1px solid var(--border-color)' }}
+                  />
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary" onClick={closeResolveModal} disabled={resolving}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={resolving}>
+                  {resolving ? 'Resolving...' : 'Confirm & Notify User'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

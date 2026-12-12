@@ -1,12 +1,51 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const multer = require("multer");
+const nodePath = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
+const cloudinary = require("../config/cloudinary");
 const Admin = require("../models/Admin");
 const Complaint = require("../models/Complaint");
 const User = require("../models/User");
-const { sendAdminStatusEmail } = require("../config/email");
+const { sendAdminStatusEmail, sendComplaintResolvedEmail } = require("../config/email");
 
 const router = express.Router();
+const upload = multer({ storage: multer.memoryStorage() });
+
+const saveProofImage = async (file) => {
+  if (!file) return null;
+  try {
+    if (!process.env.CLOUDINARY_API_KEY || process.env.CLOUDINARY_API_KEY === "your_api_key_here") {
+      throw new Error("Cloudinary not configured");
+    }
+    const uploadResult = await new Promise((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          folder: "road_complaints/resolved",
+          resource_type: "auto"
+        },
+        (error, result) => {
+          if (error) reject(error);
+          else resolve(result);
+        }
+      );
+      uploadStream.end(file.buffer);
+    });
+    return uploadResult.secure_url;
+  } catch (cloudinaryError) {
+    console.warn("Cloudinary resolved proof upload failed, falling back to local storage:", cloudinaryError.message);
+    const uploadsDir = nodePath.join(__dirname, "../uploads");
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+    const ext = nodePath.extname(file.originalname) || ".jpg";
+    const filename = `resolved_${crypto.randomBytes(16).toString("hex")}${ext}`;
+    fs.writeFileSync(nodePath.join(uploadsDir, filename), file.buffer);
+    return filename;
+  }
+};
 
 // Middleware to check admin authentication
 const adminAuthMiddleware = (req, res, next) => {
@@ -196,23 +235,43 @@ router.get("/complaints/:id", adminAuthMiddleware, async (req, res) => {
   }
 });
 
-// Update complaint status (admin only)
-router.put("/complaints/:id/status", adminAuthMiddleware, async (req, res) => {
+// Update complaint status (admin only) — supports optional resolvedImage proof upload
+router.put("/complaints/:id/status", adminAuthMiddleware, upload.single("resolvedImage"), async (req, res) => {
   try {
-    const { status } = req.body;
+    const status = req.body?.status;
 
     if (!status) {
       return res.status(400).json({ error: "Status is required" });
     }
 
+    const updateFields = { status };
+
+    if (status === "Resolved") {
+      updateFields.resolvedAt = new Date();
+      updateFields.resolvedBy = req.admin.username || req.admin.id;
+      if (req.file) {
+        updateFields.resolvedImage = await saveProofImage(req.file);
+      }
+    }
+
     const complaint = await Complaint.findByIdAndUpdate(
       req.params.id,
-      { status },
+      updateFields,
       { new: true }
-    ).populate("user");
+    ).populate("user", "name email mobile village");
 
     if (!complaint) {
       return res.status(404).json({ error: "Complaint not found" });
+    }
+
+    if (status === "Resolved" && complaint.user?.email) {
+      await sendComplaintResolvedEmail({
+        toEmail: complaint.user.email,
+        userName: complaint.user.name,
+        complaint,
+        resolvedAt: complaint.resolvedAt,
+        resolvedImageUrl: complaint.resolvedImage
+      });
     }
 
     res.json({
