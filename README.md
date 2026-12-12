@@ -62,6 +62,7 @@ This project transforms a passive citizen into an active participant in governan
 *   **Pune Taluka Admin**: `heysid560@gmail.com` | Pass: `123`
 *   **Satara Taluka Admin**: `siddheshpawar785@gmail.com` | Pass: `123`
 *   **Sangli Urban Taluka Admin**: `siddheshcodes9@gmail.com` | Pass: `123`
+*   **Andheri (Mumbai City) Taluka Admin**: `swapnildadagemini@gmail.com` (Username: `Mumbai_Andheri_Admin`) | Pass: `123` | Sarvesh Pawar | Mobile: `1111111111` (Maharashtra → Mumbai City → Andheri)
 
 ---
 
