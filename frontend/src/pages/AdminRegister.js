@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { API_BASE_URL } from '../services/api';
 import { getStates, getDistricts, getTalukas } from '../utils/locations';
 
@@ -77,8 +77,8 @@ const AdminRegister = () => {
       }
 
       setSuccess(data.message);
-      setFormData({ username: '', password: '', state: 'Maharashtra', district: 'Pune', taluka: '' });
-      setTimeout(() => navigate('/admin/login'), 3000);
+      setFormData({ username: '', email: '', password: '', state: '', district: '', taluka: '' });
+      setTimeout(() => navigate('/taluka-admin/login'), 3000);
     } catch (err) {
       setError(err.message);
     }
@@ -166,7 +166,8 @@ const AdminRegister = () => {
         </form>
 
         <div className="auth-footer">
-          <p>Already approved? <a href="/admin/login">Login here</a></p>
+          <p>Already approved? <Link to="/taluka-admin/login">Login here</Link></p>
+          <p>Are you the Super Admin? <Link to="/superadmin/login">Super Admin Login</Link></p>
         </div>
       </div>
     </div>

@@ -53,7 +53,8 @@ const Navbar = () => {
               <li><Link to="/contact">Contact Us</Link></li>
               <li><Link to="/help">Help & Support</Link></li>
               <li><Link to="/about">About Us</Link></li>
-              <li><Link to="/admin/login">Admin Login</Link></li>
+              <li><Link to="/taluka-admin/login">Taluka Admin</Link></li>
+              <li><Link to="/superadmin/login">Super Admin</Link></li>
             </>
           ) : user?.role === 'superadmin' ? (
             // SUPER ADMIN

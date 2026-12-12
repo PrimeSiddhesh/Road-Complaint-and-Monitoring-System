@@ -1,5 +1,5 @@
 import React, { useState, useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { adminService } from '../services/api';
 
@@ -21,12 +21,15 @@ const AdminLogin = () => {
     setLoading(true);
 
     try {
-      const response = await adminService.login(formData);
+      const response = await adminService.login({
+        ...formData,
+        expectedRole: 'admin'
+      });
       login(response.admin, response.token);
       // replace history so previous (public) pages are not reachable via back
       navigate('/admin/profile', { replace: true });
     } catch (error) {
-      setError(error.message || 'Admin login failed');
+      setError(error.message || 'Taluka Admin login failed');
     } finally {
       setLoading(false);
     }
@@ -36,21 +39,21 @@ const AdminLogin = () => {
     <div className="auth-page">
       <div className="auth-container">
         <div className="auth-header">
-          <h1>Admin Login</h1>
-          <p>Access the administrative control panel</p>
+          <h1>Taluka Admin Login</h1>
+          <p>Access your Taluka administrative panel</p>
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
 
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
-            <label>Username *</label>
+            <label>Username or Email *</label>
             <input
               type="text"
               name="username"
               value={formData.username}
               onChange={handleChange}
-              placeholder="Enter admin username"
+              placeholder="Enter Taluka Admin username or email"
               required
             />
           </div>
@@ -73,8 +76,9 @@ const AdminLogin = () => {
         </form>
 
         <div className="auth-footer">
-          <p>Don't have a Taluka Admin account? <a href="/admin/register">Register Here</a></p>
-          <p><a href="/">Back to Home</a></p>
+          <p>Don't have a Taluka Admin account? <Link to="/taluka-admin/register">Register Here</Link></p>
+          <p>Are you the Super Admin? <Link to="/superadmin/login">Super Admin Login</Link></p>
+          <p><Link to="/">Back to Home</Link></p>
         </div>
       </div>
     </div>

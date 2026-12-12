@@ -90,7 +90,7 @@ const Login = () => {
         <div className="auth-footer">
           <p><Link to="/forgot-password">Forgot your password?</Link></p>
           <p>Don't have an account? <Link to="/register">Register here</Link></p>
-          <p><Link to="/admin/login">Admin? Login here</Link></p>
+          <p><Link to="/taluka-admin/login">Taluka Admin Login</Link> | <Link to="/superadmin/login">Super Admin Login</Link></p>
         </div>
       </div>
     </div>

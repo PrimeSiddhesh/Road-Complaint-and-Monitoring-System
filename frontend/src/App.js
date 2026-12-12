@@ -21,6 +21,7 @@ import About from './pages/About';
 import Help from './pages/Help';
 import Contact from './pages/Contact';
 import AdminLogin from './pages/AdminLogin';
+import SuperAdminLogin from './pages/SuperAdminLogin';
 import AdminRegister from './pages/AdminRegister';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminProfile from './pages/AdminProfile';
@@ -49,8 +50,11 @@ function App() {
               <Route path="/about" element={<About />} />
               <Route path="/help" element={<Help />} />
               <Route path="/contact" element={<Contact />} />
-              <Route path="/admin/login" element={<AdminLogin />} />
-              <Route path="/admin/register" element={<AdminRegister />} />
+              <Route path="/superadmin/login" element={<SuperAdminLogin />} />
+              <Route path="/taluka-admin/login" element={<AdminLogin />} />
+              <Route path="/taluka-admin/register" element={<AdminRegister />} />
+              <Route path="/admin/login" element={<Navigate to="/taluka-admin/login" replace />} />
+              <Route path="/admin/register" element={<Navigate to="/taluka-admin/register" replace />} />
 
               {/* Protected Routes */}
               <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />

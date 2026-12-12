@@ -11,8 +11,8 @@ const ProtectedRoute = ({ children, adminOnly = false }) => {
   }
 
   if (!isAuthenticated) {
-    // if trying to access admin area, send to admin login
-    return <Navigate to={adminOnly ? '/admin/login' : '/login'} replace />;
+    // if trying to access admin area, send to taluka admin login
+    return <Navigate to={adminOnly ? '/taluka-admin/login' : '/login'} replace />;
   }
 
   // if a logged-in admin tries to access non-admin protected routes, redirect to admin profile

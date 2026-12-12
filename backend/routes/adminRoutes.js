@@ -97,7 +97,7 @@ router.post("/register", async (req, res) => {
 // Admin login
 router.post("/login", async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, password, expectedRole } = req.body;
 
     const admin = await Admin.findOne({ $or: [{ username }, { email: username }] });
     if (!admin) {
@@ -107,6 +107,14 @@ router.post("/login", async (req, res) => {
     const isMatch = await bcrypt.compare(password, admin.password);
     if (!isMatch) {
       return res.status(400).json({ error: "Invalid credentials" });
+    }
+
+    if (expectedRole === "superadmin" && admin.role !== "superadmin") {
+      return res.status(403).json({ error: "This portal is for Super Admin only. Please use Taluka Admin Login." });
+    }
+
+    if (expectedRole === "admin" && admin.role !== "admin") {
+      return res.status(403).json({ error: "This portal is for Taluka Admins only. Please use Super Admin Login." });
     }
 
     if (admin.role === "admin" && !admin.isApproved) {

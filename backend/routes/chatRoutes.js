@@ -37,8 +37,9 @@ NAVIGATION:
 - View Map: /map
 - Statistics: /stats
 - Profile: /profile
-- Admin Login: /admin/login
-- Admin Register: /admin/register
+- Taluka Admin Login: /taluka-admin/login
+- Taluka Admin Register: /taluka-admin/register
+- Super Admin Login: /superadmin/login
 - About Us: /about
 - Help & Support: /help
 - Contact Us: /contact
@@ -80,7 +81,7 @@ const getFallbackReply = (text) => {
     return "Check your complaint status on your Dashboard. Each complaint shows its current status: Pending (yellow), In Progress (blue), or Resolved (green). 📊";
   }
   if (lower.includes("admin")) {
-    return "There are two admin types: Taluka Admin (manages one Taluka's complaints) and Super Admin (approves Taluka Admins). Admin login is at /admin/login. 🏛️";
+    return "There are two admin types: Taluka Admin (login at /taluka-admin/login or register at /taluka-admin/register) and Super Admin (login at /superadmin/login). 🏛️";
   }
   if (lower.includes("password") || lower.includes("forgot")) {
     return "Click 'Forgot Password' on the login page. Enter your email, receive an OTP, then set your new password. 🔐";
