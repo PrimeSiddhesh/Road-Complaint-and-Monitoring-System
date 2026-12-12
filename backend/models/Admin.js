@@ -1,6 +1,9 @@
 const mongoose = require("mongoose");
 
 const adminSchema = new mongoose.Schema({
+  firstName: { type: String, trim: true },
+  lastName: { type: String, trim: true },
+  mobile: { type: String, trim: true },
   username: { type: String, unique: true, required: true },
   email: { type: String, unique: true, required: true },
   password: { type: String, required: true },

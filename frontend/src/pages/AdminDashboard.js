@@ -249,7 +249,9 @@ const AdminDashboard = () => {
             <table className="admins-table" style={{width: '100%', borderCollapse: 'collapse', background: 'var(--bg-section-alt)'}}>
               <thead>
                 <tr>
+                  <th>Full Name</th>
                   <th>Username</th>
+                  <th>Mobile</th>
                   <th>Email</th>
                   <th>OTP Status</th>
                   <th>State</th>
@@ -262,7 +264,9 @@ const AdminDashboard = () => {
               <tbody>
                 {pendingAdmins.map(admin => (
                   <tr key={admin._id}>
+                    <td>{[admin.firstName, admin.lastName].filter(Boolean).join(' ') || '—'}</td>
                     <td>{admin.username}</td>
+                    <td>{admin.mobile || '—'}</td>
                     <td>{admin.email}</td>
                     <td>
                       <span className={`status-badge ${admin.isEmailVerified ? 'badge-resolved' : 'badge-pending'}`}>
@@ -474,7 +478,9 @@ const AdminDashboard = () => {
             <button className="img-modal-close" onClick={() => setSelectedPendingAdmin(null)}>×</button>
             <h3 style={{ marginBottom: '0.75rem' }}>Verify Taluka Admin Application</h3>
             <div style={{ marginBottom: '1rem', fontSize: '0.95rem', lineHeight: '1.6' }}>
+              <p style={{ margin: '2px 0' }}><strong>Full Name:</strong> {[selectedPendingAdmin.firstName, selectedPendingAdmin.lastName].filter(Boolean).join(' ') || 'Not provided'}</p>
               <p style={{ margin: '2px 0' }}><strong>Username:</strong> {selectedPendingAdmin.username}</p>
+              <p style={{ margin: '2px 0' }}><strong>Mobile Number:</strong> {selectedPendingAdmin.mobile || 'Not provided'}</p>
               <p style={{ margin: '2px 0' }}><strong>Email:</strong> {selectedPendingAdmin.email}</p>
               <p style={{ margin: '2px 0' }}>
                 <strong>Email OTP Status:</strong>{' '}

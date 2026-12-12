@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { adminService } from '../services/api';
 import { getStates, getDistricts, getTalukas } from '../utils/locations';
-import { validateFileSize, validateFileType } from '../utils/validators';
+import { validateFileSize, validateFileType, validatePhone } from '../utils/validators';
 
 const AdminRegister = () => {
   const [states] = useState(getStates());
@@ -10,6 +10,9 @@ const AdminRegister = () => {
   const [talukas, setTalukas] = useState([]);
 
   const [formData, setFormData] = useState({
+    firstName: '',
+    lastName: '',
+    mobile: '',
     username: '',
     email: '',
     password: '',
@@ -157,6 +160,16 @@ const AdminRegister = () => {
     setError('');
     setSuccess('');
 
+    if (!formData.firstName.trim() || !formData.lastName.trim()) {
+      setError('Please enter both your Name and Surname.');
+      return;
+    }
+
+    if (!validatePhone(formData.mobile)) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
     if (!formData.taluka) {
       setError('Please select a Taluka.');
       return;
@@ -175,6 +188,9 @@ const AdminRegister = () => {
     setSubmitting(true);
     try {
       const payload = new FormData();
+      payload.append('firstName', formData.firstName.trim());
+      payload.append('lastName', formData.lastName.trim());
+      payload.append('mobile', formData.mobile.replace(/\D/g, ''));
       payload.append('state', formData.state);
       payload.append('district', formData.district);
       payload.append('taluka', formData.taluka);
@@ -185,7 +201,7 @@ const AdminRegister = () => {
 
       const data = await adminService.register(payload);
       setSuccess(data.message);
-      setFormData({ username: '', email: '', password: '', state: '', district: '', taluka: '' });
+      setFormData({ firstName: '', lastName: '', mobile: '', username: '', email: '', password: '', state: '', district: '', taluka: '' });
       setGovIdFile(null);
       setGovIdPreview('');
       setOtp('');
@@ -213,6 +229,45 @@ const AdminRegister = () => {
         {success && <div className="alert alert-success">{success}</div>}
 
         <form onSubmit={handleSubmit} className="auth-form">
+          <div className="form-row">
+            <div className="form-group">
+              <label>First Name *</label>
+              <input
+                type="text"
+                name="firstName"
+                value={formData.firstName}
+                onChange={handleChange}
+                placeholder="Enter your first name"
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label>Surname (Last Name) *</label>
+              <input
+                type="text"
+                name="lastName"
+                value={formData.lastName}
+                onChange={handleChange}
+                placeholder="Enter your surname"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label>Mobile Number *</label>
+            <input
+              type="tel"
+              name="mobile"
+              value={formData.mobile}
+              onChange={(e) => setFormData(prev => ({ ...prev, mobile: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+              placeholder="10-digit mobile number"
+              maxLength={10}
+              required
+            />
+          </div>
+
           <div className="form-group">
             <label>State *</label>
             <select name="state" value={formData.state} onChange={handleChange} required>

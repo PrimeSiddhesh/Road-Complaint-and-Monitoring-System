@@ -154,7 +154,10 @@ router.post("/verify-otp", async (req, res) => {
 // Register a new admin (Taluka Admin) — requires verified email OTP + government ID photo
 router.post("/register", upload.single("governmentId"), async (req, res) => {
   try {
-    const { username, email, password, state, district, taluka } = req.body || {};
+    const { firstName, lastName, mobile, username, email, password, state, district, taluka } = req.body || {};
+    const normalizedFirstName = String(firstName || "").trim();
+    const normalizedLastName = String(lastName || "").trim();
+    const normalizedMobile = String(mobile || "").replace(/\D/g, "");
     const normalizedUsername = String(username || "").trim();
     const normalizedEmail = normalizeEmail(email);
     const normalizedPassword = String(password || "");
@@ -162,8 +165,24 @@ router.post("/register", upload.single("governmentId"), async (req, res) => {
     const normalizedDistrict = String(district || "").trim();
     const normalizedTaluka = String(taluka || "").trim();
 
-    if (!normalizedUsername || !normalizedEmail || !normalizedPassword.trim() || !normalizedState || !normalizedDistrict || !normalizedTaluka) {
-      return res.status(400).json({ error: "All fields including State, District, Taluka, Username, Email, and Password are required" });
+    if (
+      !normalizedFirstName ||
+      !normalizedLastName ||
+      !normalizedMobile ||
+      !normalizedUsername ||
+      !normalizedEmail ||
+      !normalizedPassword.trim() ||
+      !normalizedState ||
+      !normalizedDistrict ||
+      !normalizedTaluka
+    ) {
+      return res.status(400).json({
+        error: "All fields including Name, Surname, Mobile Number, State, District, Taluka, Username, Email, and Password are required"
+      });
+    }
+
+    if (!/^[0-9]{10}$/.test(normalizedMobile)) {
+      return res.status(400).json({ error: "Please enter a valid 10-digit mobile number" });
     }
 
     if (!req.file) {
@@ -184,6 +203,9 @@ router.post("/register", upload.single("governmentId"), async (req, res) => {
 
     const hashed = await bcrypt.hash(normalizedPassword, 10);
     const admin = await Admin.create({ 
+      firstName: normalizedFirstName,
+      lastName: normalizedLastName,
+      mobile: normalizedMobile,
       username: normalizedUsername,
       email: normalizedEmail, 
       password: hashed,
@@ -200,8 +222,16 @@ router.post("/register", upload.single("governmentId"), async (req, res) => {
     await clearEmailVerification(normalizedEmail);
 
     res.json({
-      message: "Application submitted! Your email is verified and your Government ID has been sent to the Super Admin for approval.",
-      admin: { _id: admin._id, username: admin.username, role: admin.role, taluka: admin.taluka }
+      message: "Application submitted! Your email is verified and your details & Government ID have been sent to the Super Admin for approval.",
+      admin: {
+        _id: admin._id,
+        firstName: admin.firstName,
+        lastName: admin.lastName,
+        mobile: admin.mobile,
+        username: admin.username,
+        role: admin.role,
+        taluka: admin.taluka
+      }
     });
   } catch (err) {
     if (err.statusCode && err.statusCode < 500) {
@@ -250,7 +280,22 @@ router.post("/login", async (req, res) => {
     res.json({
       message: "Admin logged in successfully",
       token,
-      admin: { _id: admin._id, username: admin.username, role: admin.role, taluka: admin.taluka }
+      admin: {
+        _id: admin._id,
+        firstName: admin.firstName,
+        lastName: admin.lastName,
+        mobile: admin.mobile,
+        username: admin.username,
+        email: admin.email,
+        role: admin.role,
+        state: admin.state,
+        district: admin.district,
+        taluka: admin.taluka,
+        isApproved: admin.isApproved,
+        isEmailVerified: admin.isEmailVerified,
+        governmentIdImage: admin.governmentIdImage,
+        createdAt: admin.createdAt
+      }
     });
   } catch (err) {
     console.error(err);

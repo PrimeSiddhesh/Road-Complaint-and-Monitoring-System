@@ -2,7 +2,7 @@ import React, { useContext, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { adminService } from '../services/api';
+import { adminService, API_BASE_URL } from '../services/api';
 import './adminDashboard.css';
 
 const AdminProfile = () => {
@@ -171,7 +171,16 @@ const AdminProfile = () => {
       }
     };
     load();
-  }, [updateProfile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const serverBase = API_BASE_URL.replace(/\/api$/, '');
+  const fullName = [admin?.firstName, admin?.lastName].filter(Boolean).join(' ');
+  const govIdUrl = admin?.governmentIdImage
+    ? (admin.governmentIdImage.startsWith('http')
+        ? admin.governmentIdImage
+        : `${serverBase}/uploads/${encodeURIComponent(admin.governmentIdImage)}`)
+    : '';
 
   return (
     <div className="admin-dashboard">
@@ -181,16 +190,91 @@ const AdminProfile = () => {
           <i className="profile-icon">👤</i>
         </div>
         <div className="profile-info">
-          <h2>Welcome, <span className="admin-name">{admin?.username || 'Admin'}</span></h2>
-          <p className="profile-subtitle">Administrator Account</p>
+          <h2>Welcome, <span className="admin-name">{fullName || admin?.username || 'Admin'}</span></h2>
+          <p className="profile-subtitle">
+            {admin?.role === 'superadmin' ? 'Super Administrator Account' : `Taluka Administrator${admin?.taluka ? ` — ${admin.taluka}` : ''}`}
+          </p>
           <p className="profile-role">Role: <span className="role-text">{admin?.role || 'admin'}</span></p>
         </div>
         <button className="btn btn-logout" onClick={logout}>Logout</button>
       </div>
 
+      {/* Detailed Profile Information Card */}
+      <div className="table-card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
+        <h3 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary-green)' }}>Account Details</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+          <div>
+            <strong>Full Name:</strong>
+            <p style={{ margin: '4px 0 0' }}>{fullName || 'Not provided'}</p>
+          </div>
+          <div>
+            <strong>Username:</strong>
+            <p style={{ margin: '4px 0 0' }}>{admin?.username || 'N/A'}</p>
+          </div>
+          <div>
+            <strong>Email Address:</strong>
+            <p style={{ margin: '4px 0 0' }}>
+              {admin?.email || 'N/A'}{' '}
+              {admin?.isEmailVerified && (
+                <span className="status-badge badge-resolved" style={{ marginLeft: '0.4rem' }}>Verified</span>
+              )}
+            </p>
+          </div>
+          <div>
+            <strong>Mobile Number:</strong>
+            <p style={{ margin: '4px 0 0' }}>{admin?.mobile || 'Not provided'}</p>
+          </div>
+          {admin?.role === 'admin' && (
+            <>
+              <div>
+                <strong>State:</strong>
+                <p style={{ margin: '4px 0 0' }}>{admin?.state || 'N/A'}</p>
+              </div>
+              <div>
+                <strong>District:</strong>
+                <p style={{ margin: '4px 0 0' }}>{admin?.district || 'N/A'}</p>
+              </div>
+              <div>
+                <strong>Taluka:</strong>
+                <p style={{ margin: '4px 0 0' }}>{admin?.taluka || 'N/A'}</p>
+              </div>
+            </>
+          )}
+          <div>
+            <strong>Verification Status:</strong>
+            <p style={{ margin: '4px 0 0' }}>
+              <span className={`status-badge ${admin?.isApproved ? 'badge-resolved' : 'badge-pending'}`}>
+                {admin?.isApproved ? 'Approved' : 'Pending'}
+              </span>
+            </p>
+          </div>
+          {admin?.createdAt && (
+            <div>
+              <strong>Registered On:</strong>
+              <p style={{ margin: '4px 0 0' }}>{new Date(admin.createdAt).toLocaleDateString()}</p>
+            </div>
+          )}
+        </div>
+
+        {govIdUrl && (
+          <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)' }}>
+            <strong>Submitted Government ID Photo:</strong>
+            <div style={{ marginTop: '0.6rem' }}>
+              <img
+                src={govIdUrl}
+                alt="Government ID"
+                style={{ maxWidth: '100%', maxHeight: '220px', borderRadius: '8px', border: '1px solid var(--border-color)' }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="action-buttons">
         <button className="btn btn-secondary" onClick={openPasswordModal}>Change Admin Password</button>
-        <button className="btn btn-secondary" onClick={openAdminModal}>Manage Admin Users</button>
+        {admin?.role === 'superadmin' && (
+          <button className="btn btn-secondary" onClick={openAdminModal}>Manage Admin Users</button>
+        )}
       </div>
 
       {/* Password modal */}
