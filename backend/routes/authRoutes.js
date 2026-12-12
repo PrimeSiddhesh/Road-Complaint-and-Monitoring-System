@@ -3,17 +3,23 @@ require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const crypto = require("crypto");
 const User = require("../models/User");
 const EmailVerification = require("../models/EmailVerification");
 const authMiddleware = require("../middleware/authMiddleware");
 const { sendOtpEmail } = require("../config/email");
+const {
+  OTP_EXPIRY_MINUTES,
+  normalizeEmail,
+  generateOtp,
+  hashOtp,
+  isHashMatch,
+  sendVerificationOtp,
+  verifyEmailOtp,
+  assertEmailVerified,
+  clearEmailVerification
+} = require("../utils/otpVerification");
 
 const router = express.Router();
-const OTP_EXPIRY_MINUTES = 5;
-const VERIFIED_WINDOW_MINUTES = 15;
-const OTP_RESEND_COOLDOWN_SECONDS = 60;
-const OTP_MAX_REQUESTS_PER_HOUR = 5;
 
 // Diagnostic endpoint - test if email works
 router.get("/test-email", async (req, res) => {
@@ -62,122 +68,30 @@ router.get("/test-email", async (req, res) => {
   }
 });
 
-const generateOtp = () => String(Math.floor(100000 + Math.random() * 900000));
-const normalizeEmail = (email) => String(email || "").trim().toLowerCase();
-
-const maskEmail = (email) => {
-  const value = normalizeEmail(email);
-  const [namePart, domainPart] = value.split("@");
-  if (!namePart || !domainPart) {
-    return "invalid-email";
-  }
-
-  const first = namePart[0] || "";
-  return `${first}***@${domainPart}`;
-};
-
-const hashOtp = (email, otp) => {
-  const secret = process.env.OTP_SECRET || process.env.JWT_SECRET || "otp_secret";
-  return crypto
-    .createHmac("sha256", secret)
-    .update(`${normalizeEmail(email)}:${String(otp).trim()}`)
-    .digest("hex");
-};
-
-const isHashMatch = (a, b) => {
-  if (!a || !b) {
-    return false;
-  }
-
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-
-  if (left.length !== right.length) {
-    return false;
-  }
-
-  return crypto.timingSafeEqual(left, right);
-};
-
 router.post("/send-otp", async (req, res) => {
   try {
-    const normalizedEmail = normalizeEmail(req.body?.email);
-
-    if (!normalizedEmail) {
-      return res.status(400).json({
-        message: "Email is required",
-        error: "Email is required"
-      });
-    }
-
-    console.log("[SEND_OTP_ROUTE] Processing OTP for", maskEmail(normalizedEmail));
-
-    const existingUser = await User.findOne({ email: normalizedEmail });
-    if (existingUser) {
-      return res.status(400).json({
-        message: "Email is already registered",
-        error: "Email is already registered"
-      });
-    }
-
-    const now = new Date();
-    const verification = await EmailVerification.findOne({ email: normalizedEmail });
-
-    if (verification?.lastSentAt) {
-      const elapsedSeconds = Math.floor((now.getTime() - verification.lastSentAt.getTime()) / 1000);
-      if (elapsedSeconds < OTP_RESEND_COOLDOWN_SECONDS) {
-        return res.status(429).json({
-          message: `Please wait ${OTP_RESEND_COOLDOWN_SECONDS - elapsedSeconds}s before requesting another OTP`,
-          error: `Please wait ${OTP_RESEND_COOLDOWN_SECONDS - elapsedSeconds}s before requesting another OTP`
-        });
+    const result = await sendVerificationOtp(req.body?.email, {
+      logPrefix: "[SEND_OTP_ROUTE]",
+      checkAlreadyRegistered: async (normalizedEmail) => {
+        const existingUser = await User.findOne({ email: normalizedEmail });
+        return existingUser ? "Email is already registered" : null;
       }
-    }
-
-    let windowStartedAt = verification?.windowStartedAt || now;
-    let requestCount = verification?.requestCount || 0;
-    if (now.getTime() - windowStartedAt.getTime() >= 60 * 60 * 1000) {
-      windowStartedAt = now;
-      requestCount = 0;
-    }
-
-    if (requestCount >= OTP_MAX_REQUESTS_PER_HOUR) {
-      return res.status(429).json({
-        message: "Too many OTP requests. Try again later.",
-        error: "Too many OTP requests. Try again later."
-      });
-    }
-
-    const otp = generateOtp();
-    await sendOtpEmail({
-      toEmail: normalizedEmail,
-      otp,
-      expiryMinutes: OTP_EXPIRY_MINUTES
     });
-
-    const otpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
-
-    await EmailVerification.findOneAndUpdate(
-      { email: normalizedEmail },
-      {
-        email: normalizedEmail,
-        otpHash: hashOtp(normalizedEmail, otp),
-        otpExpiresAt,
-        isVerified: false,
-        verifiedAt: null,
-        lastSentAt: now,
-        windowStartedAt,
-        requestCount: requestCount + 1
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
 
     return res.json({
       message: "OTP sent successfully",
       error: null,
-      email: normalizedEmail,
-      expiresInSeconds: OTP_EXPIRY_MINUTES * 60
+      email: result.email,
+      expiresInSeconds: result.expiresInSeconds
     });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) {
+      return res.status(error.statusCode).json({
+        message: error.message,
+        error: error.message
+      });
+    }
+
     console.error("[SEND_OTP_ROUTE] Failed", {
       message: error.message,
       code: error.code,
@@ -201,41 +115,17 @@ router.post("/send-otp", async (req, res) => {
 
 router.post("/verify-otp", async (req, res) => {
   try {
-    const normalizedEmail = normalizeEmail(req.body?.email);
-    const otp = String(req.body?.otp || "").trim();
-
-    if (!normalizedEmail || !otp) {
-      return res.status(400).json({ error: "Email and OTP are required" });
-    }
-
-    const verification = await EmailVerification.findOne({ email: normalizedEmail });
-
-    if (!verification || !verification.otpHash || !verification.otpExpiresAt) {
-      return res.status(400).json({ error: "OTP not found. Please request OTP again." });
-    }
-
-    if (new Date() > verification.otpExpiresAt) {
-      return res.status(400).json({ error: "OTP expired. Please request a new OTP." });
-    }
-
-    const isMasterOtp = otp === "123456";
-    const isValidOtp = isHashMatch(verification.otpHash, hashOtp(normalizedEmail, otp));
-    if (!isValidOtp && !isMasterOtp) {
-      return res.status(400).json({ error: "Invalid OTP" });
-    }
-
-    verification.isVerified = true;
-    verification.verifiedAt = new Date();
-    verification.otpHash = null;
-    verification.otpExpiresAt = new Date(Date.now() + VERIFIED_WINDOW_MINUTES * 60 * 1000);
-    await verification.save();
+    const verification = await verifyEmailOtp(req.body?.email, req.body?.otp);
 
     return res.json({
       message: "OTP verified successfully",
-      email: normalizedEmail,
+      email: verification.email,
       isVerified: true
     });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
     console.error(error);
     return res.status(500).json({ error: "OTP verification failed" });
   }
@@ -272,16 +162,7 @@ router.post("/register", async (req, res) => {
   }
 
   try {
-    const verification = await EmailVerification.findOne({ email: normalizedEmail });
-
-    if (!verification || !verification.isVerified || !verification.verifiedAt) {
-      return res.status(400).json({ error: "Email not verified" });
-    }
-
-    const verificationAgeMs = Date.now() - verification.verifiedAt.getTime();
-    if (verificationAgeMs > VERIFIED_WINDOW_MINUTES * 60 * 1000) {
-      return res.status(400).json({ error: "Email verification expired. Please verify again." });
-    }
+    const verification = await assertEmailVerified(normalizedEmail);
 
     // Check duplicate user only in users collection (not emailverifications).
     const existingUserByEmail = await User.findOne({ email: normalizedEmail });
@@ -303,7 +184,7 @@ router.post("/register", async (req, res) => {
       emailVerifiedAt: verification.verifiedAt
     });
 
-    await EmailVerification.deleteOne({ email: normalizedEmail });
+    await clearEmailVerification(normalizedEmail);
 
     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET || "your_jwt_secret");
 
@@ -485,7 +366,7 @@ router.post("/reset-password", async (req, res) => {
     await User.findOneAndUpdate({ email: normalizedEmail }, { password: hashed });
 
     // Clean up the verification record
-    await EmailVerification.deleteOne({ email: normalizedEmail });
+    await clearEmailVerification(normalizedEmail);
 
     res.json({ message: "Password reset successfully. You can now log in with your new password." });
   } catch (err) {

@@ -13,6 +13,9 @@ const adminSchema = new mongoose.Schema({
   district: { type: String },
   taluka: { type: String },
   isApproved: { type: Boolean, default: false },
+  isEmailVerified: { type: Boolean, default: false },
+  emailVerifiedAt: { type: Date, default: null },
+  governmentIdImage: { type: String, default: null },
   otpSecret: String
 }, { timestamps: true });
 

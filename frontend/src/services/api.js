@@ -205,11 +205,34 @@ export const complaintService = {
 
 // Admin Service
 export const adminService = {
-  register: async (credentials) => {
-    const response = await fetch(`${API_BASE_URL}/admin/register`, {
+  sendOtp: async (email) => {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!normalizedEmail) {
+      throw new Error('Please enter a valid email');
+    }
+    const response = await fetch(`${API_BASE_URL}/admin/send-otp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(credentials)
+      body: JSON.stringify({ email: normalizedEmail })
+    });
+    return handleResponse(response);
+  },
+
+  verifyOtp: async (email, otp) => {
+    const response = await fetch(`${API_BASE_URL}/admin/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: String(email || '').trim().toLowerCase(), otp })
+    });
+    return handleResponse(response);
+  },
+
+  register: async (formData) => {
+    const isFormData = formData instanceof FormData;
+    const response = await fetch(`${API_BASE_URL}/admin/register`, {
+      method: 'POST',
+      headers: isFormData ? {} : { 'Content-Type': 'application/json' },
+      body: isFormData ? formData : JSON.stringify(formData)
     });
     return handleResponse(response);
   },

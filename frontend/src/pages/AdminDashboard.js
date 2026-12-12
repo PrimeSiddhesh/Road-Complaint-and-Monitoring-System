@@ -20,6 +20,7 @@ const AdminDashboard = () => {
   const [resolveFile, setResolveFile] = useState(null);
   const [resolvePreview, setResolvePreview] = useState('');
   const [resolving, setResolving] = useState(false);
+  const [selectedPendingAdmin, setSelectedPendingAdmin] = useState(null);
 
   const handleChange = e => {
     const { name, value } = e.target;
@@ -221,6 +222,10 @@ const AdminDashboard = () => {
   }, []);
 
   const serverBase = API_BASE_URL.replace(/\/api$/, '');
+  const getImageUrl = (filename) => {
+    if (!filename) return '';
+    return filename.startsWith('http') ? filename : `${serverBase}/uploads/${encodeURIComponent(filename)}`;
+  };
 
   return (
     <div className="admin-dashboard">
@@ -245,9 +250,12 @@ const AdminDashboard = () => {
               <thead>
                 <tr>
                   <th>Username</th>
+                  <th>Email</th>
+                  <th>OTP Status</th>
                   <th>State</th>
                   <th>District</th>
                   <th>Taluka</th>
+                  <th>Gov ID</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -255,12 +263,31 @@ const AdminDashboard = () => {
                 {pendingAdmins.map(admin => (
                   <tr key={admin._id}>
                     <td>{admin.username}</td>
+                    <td>{admin.email}</td>
+                    <td>
+                      <span className={`status-badge ${admin.isEmailVerified ? 'badge-resolved' : 'badge-pending'}`}>
+                        {admin.isEmailVerified ? 'Verified' : 'Unverified'}
+                      </span>
+                    </td>
                     <td>{admin.state}</td>
                     <td>{admin.district}</td>
                     <td><strong>{admin.taluka}</strong></td>
                     <td>
+                      {admin.governmentIdImage ? (
+                        <img
+                          src={getImageUrl(admin.governmentIdImage)}
+                          alt="Government ID"
+                          className="thumb"
+                          onClick={() => setSelectedPendingAdmin(admin)}
+                        />
+                      ) : (
+                        <span className="no-thumb">—</span>
+                      )}
+                    </td>
+                    <td className="actions-cell">
+                      <button onClick={() => setSelectedPendingAdmin(admin)} className="btn btn-small">Inspect ID</button>
                       <button onClick={() => approveAdmin(admin._id)} className="btn btn-small" style={{background: 'var(--secondary-green)', color: 'white'}}>Approve</button>
-                      <button onClick={() => declineAdmin(admin._id)} className="btn btn-small btn-danger" style={{marginLeft: '0.5rem'}}>Decline</button>
+                      <button onClick={() => declineAdmin(admin._id)} className="btn btn-small btn-danger">Decline</button>
                     </td>
                   </tr>
                 ))}
@@ -437,6 +464,76 @@ const AdminDashboard = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {selectedPendingAdmin && (
+        <div className="img-modal-overlay" onClick={() => setSelectedPendingAdmin(null)}>
+          <div className="location-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '540px' }}>
+            <button className="img-modal-close" onClick={() => setSelectedPendingAdmin(null)}>×</button>
+            <h3 style={{ marginBottom: '0.75rem' }}>Verify Taluka Admin Application</h3>
+            <div style={{ marginBottom: '1rem', fontSize: '0.95rem', lineHeight: '1.6' }}>
+              <p style={{ margin: '2px 0' }}><strong>Username:</strong> {selectedPendingAdmin.username}</p>
+              <p style={{ margin: '2px 0' }}><strong>Email:</strong> {selectedPendingAdmin.email}</p>
+              <p style={{ margin: '2px 0' }}>
+                <strong>Email OTP Status:</strong>{' '}
+                <span className={`status-badge ${selectedPendingAdmin.isEmailVerified ? 'badge-resolved' : 'badge-pending'}`}>
+                  {selectedPendingAdmin.isEmailVerified ? 'Verified' : 'Not Verified'}
+                </span>
+              </p>
+              <p style={{ margin: '2px 0' }}>
+                <strong>Jurisdiction:</strong> {[selectedPendingAdmin.taluka, selectedPendingAdmin.district, selectedPendingAdmin.state].filter(Boolean).join(', ')}
+              </p>
+              {selectedPendingAdmin.createdAt && (
+                <p style={{ margin: '2px 0' }}>
+                  <strong>Applied On:</strong> {new Date(selectedPendingAdmin.createdAt).toLocaleString()}
+                </p>
+              )}
+            </div>
+            <div style={{ marginBottom: '1.25rem', textAlign: 'center' }}>
+              <p style={{ fontWeight: 600, marginBottom: '0.5rem', textAlign: 'left' }}>Government ID Photo:</p>
+              {selectedPendingAdmin.governmentIdImage ? (
+                <img
+                  src={getImageUrl(selectedPendingAdmin.governmentIdImage)}
+                  alt="Applicant Government ID"
+                  style={{ maxWidth: '100%', maxHeight: '300px', borderRadius: '8px', border: '1px solid var(--border-color)' }}
+                />
+              ) : (
+                <p style={{ color: 'var(--text-secondary)' }}>No Government ID photo uploaded.</p>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setSelectedPendingAdmin(null)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  const id = selectedPendingAdmin._id;
+                  setSelectedPendingAdmin(null);
+                  declineAdmin(id);
+                }}
+              >
+                Decline
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  const id = selectedPendingAdmin._id;
+                  setSelectedPendingAdmin(null);
+                  approveAdmin(id);
+                }}
+              >
+                Verify & Approve
+              </button>
+            </div>
           </div>
         </div>
       )}

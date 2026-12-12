@@ -10,11 +10,18 @@ const Admin = require("../models/Admin");
 const Complaint = require("../models/Complaint");
 const User = require("../models/User");
 const { sendAdminStatusEmail, sendComplaintResolvedEmail } = require("../config/email");
+const {
+  normalizeEmail,
+  sendVerificationOtp,
+  verifyEmailOtp,
+  assertEmailVerified,
+  clearEmailVerification
+} = require("../utils/otpVerification");
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 
-const saveProofImage = async (file) => {
+const saveAdminImage = async (file, { folder = "road_complaints/resolved", prefix = "resolved_" } = {}) => {
   if (!file) return null;
   try {
     if (!process.env.CLOUDINARY_API_KEY || process.env.CLOUDINARY_API_KEY === "your_api_key_here") {
@@ -23,7 +30,7 @@ const saveProofImage = async (file) => {
     const uploadResult = await new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
-          folder: "road_complaints/resolved",
+          folder,
           resource_type: "auto"
         },
         (error, result) => {
@@ -35,13 +42,13 @@ const saveProofImage = async (file) => {
     });
     return uploadResult.secure_url;
   } catch (cloudinaryError) {
-    console.warn("Cloudinary resolved proof upload failed, falling back to local storage:", cloudinaryError.message);
+    console.warn("Cloudinary admin image upload failed, falling back to local storage:", cloudinaryError.message);
     const uploadsDir = nodePath.join(__dirname, "../uploads");
     if (!fs.existsSync(uploadsDir)) {
       fs.mkdirSync(uploadsDir, { recursive: true });
     }
     const ext = nodePath.extname(file.originalname) || ".jpg";
-    const filename = `resolved_${crypto.randomBytes(16).toString("hex")}${ext}`;
+    const filename = `${prefix}${crypto.randomBytes(16).toString("hex")}${ext}`;
     fs.writeFileSync(nodePath.join(uploadsDir, filename), file.buffer);
     return filename;
   }
@@ -101,35 +108,107 @@ router.post("/create-admin", async (req, res) => {
   }
 });
 
-// Register a new admin (Taluka Admin)
-router.post("/register", async (req, res) => {
+// Send OTP for Taluka Admin registration
+router.post("/send-otp", async (req, res) => {
   try {
-    const { username, email, password, state, district, taluka } = req.body;
+    const result = await sendVerificationOtp(req.body?.email, {
+      logPrefix: "[ADMIN_SEND_OTP]",
+      checkAlreadyRegistered: async (normalizedEmail) => {
+        const existingAdmin = await Admin.findOne({ email: normalizedEmail });
+        return existingAdmin ? "Admin email is already registered" : null;
+      }
+    });
 
-    const existingAdmin = await Admin.findOne({ $or: [{ username }, { email }] });
+    return res.json({
+      message: "OTP sent successfully",
+      email: result.email,
+      expiresInSeconds: result.expiresInSeconds
+    });
+  } catch (error) {
+    if (error.statusCode && error.statusCode < 500) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error("[ADMIN_SEND_OTP] Failed:", error.message);
+    return res.status(500).json({ error: "Failed to send OTP" });
+  }
+});
+
+// Verify OTP for Taluka Admin registration
+router.post("/verify-otp", async (req, res) => {
+  try {
+    const verification = await verifyEmailOtp(req.body?.email, req.body?.otp);
+    return res.json({
+      message: "OTP verified successfully",
+      email: verification.email,
+      isVerified: true
+    });
+  } catch (error) {
+    if (error.statusCode && error.statusCode < 500) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error("[ADMIN_VERIFY_OTP] Failed:", error.message);
+    return res.status(500).json({ error: "OTP verification failed" });
+  }
+});
+
+// Register a new admin (Taluka Admin) — requires verified email OTP + government ID photo
+router.post("/register", upload.single("governmentId"), async (req, res) => {
+  try {
+    const { username, email, password, state, district, taluka } = req.body || {};
+    const normalizedUsername = String(username || "").trim();
+    const normalizedEmail = normalizeEmail(email);
+    const normalizedPassword = String(password || "");
+    const normalizedState = String(state || "").trim();
+    const normalizedDistrict = String(district || "").trim();
+    const normalizedTaluka = String(taluka || "").trim();
+
+    if (!normalizedUsername || !normalizedEmail || !normalizedPassword.trim() || !normalizedState || !normalizedDistrict || !normalizedTaluka) {
+      return res.status(400).json({ error: "All fields including State, District, Taluka, Username, Email, and Password are required" });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ error: "Government ID photo is required for Taluka Admin verification" });
+    }
+
+    const verification = await assertEmailVerified(normalizedEmail);
+
+    const existingAdmin = await Admin.findOne({ $or: [{ username: normalizedUsername }, { email: normalizedEmail }] });
     if (existingAdmin) {
       return res.status(400).json({ error: "Admin username or email already exists" });
     }
 
-    const hashed = await bcrypt.hash(password, 10);
-    const admin = await Admin.create({ 
-      username,
-      email, 
-      password: hashed,
-      role: "admin",
-      state,
-      district,
-      taluka,
-      isApproved: false // Requires superadmin approval
+    const governmentIdImage = await saveAdminImage(req.file, {
+      folder: "road_complaints/admin_ids",
+      prefix: "govid_"
     });
 
+    const hashed = await bcrypt.hash(normalizedPassword, 10);
+    const admin = await Admin.create({ 
+      username: normalizedUsername,
+      email: normalizedEmail, 
+      password: hashed,
+      role: "admin",
+      state: normalizedState,
+      district: normalizedDistrict,
+      taluka: normalizedTaluka,
+      isApproved: false, // Requires superadmin approval
+      isEmailVerified: true,
+      emailVerifiedAt: verification.verifiedAt,
+      governmentIdImage
+    });
+
+    await clearEmailVerification(normalizedEmail);
+
     res.json({
-      message: "Admin registered successfully. Please wait for Super Admin approval before logging in.",
+      message: "Application submitted! Your email is verified and your Government ID has been sent to the Super Admin for approval.",
       admin: { _id: admin._id, username: admin.username, role: admin.role, taluka: admin.taluka }
     });
   } catch (err) {
+    if (err.statusCode && err.statusCode < 500) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     console.error(err);
-    res.status(400).json({ error: "Admin registration failed" });
+    res.status(400).json({ error: err.message || "Admin registration failed" });
   }
 });
 
@@ -137,8 +216,11 @@ router.post("/register", async (req, res) => {
 router.post("/login", async (req, res) => {
   try {
     const { username, password, expectedRole } = req.body;
+    const normalizedIdentifier = String(username || "").trim();
 
-    const admin = await Admin.findOne({ $or: [{ username }, { email: username }] });
+    const admin = await Admin.findOne({
+      $or: [{ username: normalizedIdentifier }, { email: normalizedIdentifier.toLowerCase() }]
+    });
     if (!admin) {
       return res.status(400).json({ error: "Invalid credentials" });
     }
@@ -250,7 +332,10 @@ router.put("/complaints/:id/status", adminAuthMiddleware, upload.single("resolve
       updateFields.resolvedAt = new Date();
       updateFields.resolvedBy = req.admin.username || req.admin.id;
       if (req.file) {
-        updateFields.resolvedImage = await saveProofImage(req.file);
+        updateFields.resolvedImage = await saveAdminImage(req.file, {
+          folder: "road_complaints/resolved",
+          prefix: "resolved_"
+        });
       }
     }
 
