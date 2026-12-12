@@ -30,21 +30,28 @@ This project transforms a passive citizen into an active participant in governan
 | **MongoDB Atlas** | Database | A flexible NoSQL database that easily handles complex complaint data and geographic coordinates. |
 | **Google Gemini 2.5 Flash** | AI Vision & Chat | Powers the smart chatbot and the **Auto-Tagging Vision System** which automatically analyzes complaint photos to generate descriptions and assign severity levels. |
 | **Leaflet & OSRM** | Maps & Routing | Used for precise location picking and visualizing complaint density across regions. |
-| **Brevo HTTP API** | Email Service | Replaces traditional SMTP to guarantee secure, unblocked OTP delivery for registration and automated notifications using cloud-safe HTTPS (Port 443). |
-| **JWT** | Authentication | Ensures secure, token-based access control for users and administrators. |
+| **Cloudinary** | Media Storage | Stores citizen complaint photos, Taluka Admin Government ID photos, and resolved road proof images (with local disk fallback). |
+| **Brevo HTTP API** | Email Service | Replaces traditional SMTP to guarantee secure, unblocked OTP delivery for citizen & admin registration, approval alerts, and resolution notifications using HTTPS (Port 443). |
+| **JWT** | Authentication | Ensures secure, token-based role-scoped access control for citizens, Taluka Admins, and the Super Admin. |
 
 ---
 
 ## 🚀 Key Features & Working Flow
 
-1.  **Citizen Reporting**: Users register and verify their accounts via OTP. They submit complaints by uploading a photo, selecting their location (State → District → Taluka), and pinpointing the exact spot on an interactive map.
-2.  **✨ AI Vision Auto-Tagging**: Upon uploading an image of a road issue, the system uses **Gemini 2.5 Flash Vision** to instantly analyze the photo, automatically writing the description and determining the severity level (Low to Critical).
-3.  **Administrative Verification**: Complaints are automatically routed to the respective **Taluka Admin**. 
-4.  **Role-Based Management**: 
-    *   **Taluka Admins** can only see and manage complaints within their assigned jurisdiction.
-    *   **Super Admin** (Main Admin) oversees the entire system and approves new officials.
-5.  **AI Chatbot Assistance**: A Gemini-powered smart assistant guides users 24/7.
-6.  **Resolution Tracking**: Citizens witness the transition from "Pending" to "Resolved" in real-time.
+1.  **Citizen Reporting & Fraud Flags**: Users register and verify their accounts via Email OTP. They submit complaints by uploading a photo, selecting their location (State → District → Taluka), and drawing the affected road segment on an interactive Leaflet + OSRM map. The backend automatically flags potential duplicate reports (within 100m via Haversine distance) or high-frequency submissions.
+2.  **✨ AI Vision Auto-Tagging**: Upon uploading an image of a road issue, **Gemini 2.5 Flash Vision** analyzes the photo to automatically generate a description and severity level (`Low` to `Critical`).
+3.  **Separated 2-Tier Admin Portals**:
+    *   **Super Admin Portal (`/superadmin/login`)**: Dedicated login for the single pre-configured Super Admin (no self-registration) with backend role enforcement.
+    *   **Taluka Admin Portal (`/taluka-admin/login` & `/taluka-admin/register`)**: Dedicated login and onboarding portal for local Taluka officials with backend role enforcement.
+4.  **Verified Taluka Admin Onboarding**:
+    *   Applicants submit their **First Name, Surname, 10-digit Mobile Number, State → District → Taluka jurisdiction, Username, Email, Password, and Government ID Photo**.
+    *   Applicants must verify their email via a **6-digit OTP** before submitting their application.
+    *   The **Super Admin** reviews full applicant details, OTP status, and the **Government ID Photo** in the **Inspect ID** modal before approving or declining (sending an automated status email via Brevo).
+    *   Approved Taluka Admins can view all their personal details, jurisdiction, verification status, and submitted Government ID on their **Admin Profile (`/admin/profile`)**.
+5.  **Resolution Proof & Citizen Email Notification**:
+    *   When resolving a complaint, Taluka Admins can upload a **Resolved Road Proof Photo** and confirm resolution.
+    *   The citizen automatically receives an **email notification** via Brevo containing the resolution date/time, full complaint details, and the proof photo—and can also view the proof photo and resolution timestamp on their **Complaint Detail** page.
+6.  **AI Chatbot Assistance & Analytics**: A Gemini-powered smart assistant guides users 24/7, while interactive Leaflet maps, Chart.js statistics, and CSV exports provide full visibility across regions.
 
 ---
 
@@ -78,13 +85,17 @@ This project transforms a passive citizen into an active participant in governan
 
 ```text
 ├── backend/               # Standalone API Server (Render)
-│   ├── config/            # DB, Email & AI configurations
-│   ├── models/            # Mongoose schemas
+│   ├── config/            # DB, Cloudinary & Brevo Email configurations
+│   ├── middleware/        # JWT auth middleware
+│   ├── models/            # Mongoose schemas (User, Admin, Complaint, EmailVerification, AuditLog, ResetToken)
 │   ├── routes/            # API endpoints (Auth, Admin, Chat, Complaints)
-│   └── server.js          # Entry point
+│   ├── utils/             # Shared OTP generation, hashing & rate-limiting helpers
+│   └── server.js          # Entry point & Super Admin bootstrap
 ├── frontend/              # Standalone React App (Vercel)
-│   ├── src/components/    # Reusable UI (ChatWidget, LocationPicker)
-│   ├── src/pages/         # Main views (Home, Dashboard, Stats)
+│   ├── public/            # Custom SVG favicon & SPA redirects
+│   ├── src/components/    # Reusable UI (Navbar, ChatWidget, LocationPicker, ComplaintLocationMap)
+│   ├── src/context/       # AuthContext session management
+│   ├── src/pages/         # Citizen, Taluka Admin & Super Admin views
 │   ├── src/services/      # API communication layer
 │   └── vercel.json        # SPA routing config
 └── README.md
